@@ -1,0 +1,110 @@
+# =============================================================================
+# assets.yaml
+# 合成矿山 OT 环境的唯一配置来源(Single source of truth),包含:
+#   - 企业 / 站点 / 区域 / 设备层级(ISA-95 风格)
+#   - 各设备类型的 tag 定义(简化物理模型: baseline + gain * load)
+#   - 故障定义(退化度从 0 到 1 时,故障如何扭曲各 tag)
+#   - 站点各自的"脏数据"特征: 命名风格、单位、坏值标记
+#   - 需要注入原始数据的数据质量问题
+# 所有数值均为虚构,仅用于演示。
+# =============================================================================
+
+enterprise:
+  code: DEMO
+  name: Demo Mining Corp (synthetic)
+
+# 模拟器注入各类数据质量问题所用的概率
+data_quality:
+  dropout_prob: 0.003              # 随机丢失单行数据
+  bad_quality_prob: 0.002          # 质量标记为 Bad 的行
+  questionable_prob: 0.003         # 质量标记为 Questionable 的行
+  spike_prob: 0.0005               # 数值被放大 3-6 倍但仍标记为 Good(需靠规则识别)
+  duplicate_prob: 0.001            # 同一行被重复送达
+  stuck_sensor_prob_per_tag: 0.08  # 某个 tag 出现 2-6 小时的平直线(传感器卡死)
+  outage_rate_per_day: 0.15        # 每天网络中断次数(5-30 分钟,影响该设备全部 tag)
+  late_arrival_prob: 0.02          # 数据迟到 1-10 分钟(造成乱序)
+
+# 故障类型。effects 表示退化度达到 1.0 时,各 tag 的加性变化量(标准单位),负数表示下降
+fault_definitions:
+  BEARING_WEAR:
+    applies_to: [PUMP, FAN, CRUSHER]
+    effects: {VIBRATION: 7.0, BEARING_TEMP: 38.0, MOTOR_CURRENT: 6.0, MOTOR_POWER: 60.0}
+  IMPELLER_WEAR:
+    applies_to: [PUMP]
+    effects: {DISCHARGE_PRESSURE: -180.0, FLOW: -90.0, MOTOR_CURRENT: -4.0}
+
+# tag 模型: value = baseline + load_gain * load + fault_effect * degradation + noise
+# 设备停机时数值回落到 stopped_value。
+# thermal_lag = true 表示信号做平滑(温度对负载变化反应慢)。
+equipment_types:
+  PUMP:
+    tags:
+      MOTOR_CURRENT:      {unit: A,     quantity: CURRENT,     baseline: 15.0,  load_gain: 70.0,  noise_std: 1.2,  stopped_value: 0.0,  thermal_lag: false, short: CUR, long: MotorCurrent}
+      DISCHARGE_PRESSURE: {unit: kPa,   quantity: PRESSURE,    baseline: 150.0, load_gain: 450.0, noise_std: 8.0,  stopped_value: 0.0,  thermal_lag: false, short: PRS, long: DischargePressure}
+      FLOW:               {unit: m3/h,  quantity: FLOW,        baseline: 20.0,  load_gain: 220.0, noise_std: 6.0,  stopped_value: 0.0,  thermal_lag: false, short: FLW, long: Flow}
+      VIBRATION:          {unit: mm/s,  quantity: VIBRATION,   baseline: 1.2,   load_gain: 1.8,   noise_std: 0.15, stopped_value: 0.1,  thermal_lag: false, short: VIB, long: Vibration}
+      BEARING_TEMP:       {unit: degC,  quantity: TEMPERATURE, baseline: 40.0,  load_gain: 22.0,  noise_std: 0.6,  stopped_value: 22.0, thermal_lag: true,  short: TMP, long: BearingTemp}
+  FAN:
+    tags:
+      MOTOR_CURRENT:      {unit: A,     quantity: CURRENT,     baseline: 30.0,  load_gain: 110.0, noise_std: 1.5,  stopped_value: 0.0,  thermal_lag: false, short: CUR, long: MotorCurrent}
+      AIRFLOW:            {unit: m3/s,  quantity: FLOW,        baseline: 20.0,  load_gain: 150.0, noise_std: 4.0,  stopped_value: 0.0,  thermal_lag: false, short: AIR, long: Airflow}
+      VIBRATION:          {unit: mm/s,  quantity: VIBRATION,   baseline: 1.0,   load_gain: 1.5,   noise_std: 0.12, stopped_value: 0.1,  thermal_lag: false, short: VIB, long: Vibration}
+      BEARING_TEMP:       {unit: degC,  quantity: TEMPERATURE, baseline: 42.0,  load_gain: 20.0,  noise_std: 0.6,  stopped_value: 20.0, thermal_lag: true,  short: TMP, long: BearingTemp}
+  CRUSHER:
+    tags:
+      MOTOR_POWER:        {unit: kW,    quantity: POWER,       baseline: 150.0, load_gain: 650.0, noise_std: 25.0, stopped_value: 0.0,  thermal_lag: false, short: PWR, long: MotorPower}
+      VIBRATION:          {unit: mm/s,  quantity: VIBRATION,   baseline: 2.0,   load_gain: 3.0,   noise_std: 0.3,  stopped_value: 0.2,  thermal_lag: false, short: VIB, long: Vibration}
+      BEARING_TEMP:       {unit: degC,  quantity: TEMPERATURE, baseline: 48.0,  load_gain: 25.0,  noise_std: 0.8,  stopped_value: 25.0, thermal_lag: true,  short: TMP, long: BearingTemp}
+      OIL_PRESSURE:       {unit: kPa,   quantity: PRESSURE,    baseline: 200.0, load_gain: 80.0,  noise_std: 6.0,  stopped_value: 0.0,  thermal_lag: false, short: OIL, long: OilPressure}
+
+# 站点。每个站点刻意采用不同的上报风格,
+# 这样 Silver 层才需要真正去标准化 tag 名、单位和坏值标记。
+sites:
+  SUD:
+    name: Sudbury Operations
+    source_system: PI_SUD
+    naming_style: dot            # 例: SUD.PMP01.VIB
+    unit_overrides: {}           # 使用标准单位
+    bad_value_sentinel: null     # Bad 质量的值为 NULL
+    areas:
+      UG:  {name: Underground Mine}
+      CNC: {name: Concentrator}
+    equipment:
+      - {id: PMP01, type: PUMP,    area: UG,  name: Dewatering Pump 1}
+      - {id: PMP02, type: PUMP,    area: UG,  name: Dewatering Pump 2}
+      - {id: FAN01, type: FAN,     area: UG,  name: Main Ventilation Fan 1}
+      - {id: FAN02, type: FAN,     area: UG,  name: Main Ventilation Fan 2}
+      - {id: CRU01, type: CRUSHER, area: CNC, name: Primary Crusher}
+      - {id: CRU02, type: CRUSHER, area: CNC, name: Secondary Crusher}
+
+  THO:
+    name: Thompson Operations
+    source_system: HIST_THO
+    naming_style: underscore     # 例: THO_PMP01_Vibration
+    unit_overrides: {TEMPERATURE: degF}   # 老旧历史库用华氏度存温度
+    bad_value_sentinel: -9999.0  # Bad 质量用 -9999 而不是 NULL
+    areas:
+      UG:  {name: Underground Mine}
+      CNC: {name: Concentrator}
+    equipment:
+      - {id: PMP01, type: PUMP,    area: UG,  name: Dewatering Pump 1}
+      - {id: FAN01, type: FAN,     area: UG,  name: Ventilation Fan 1}
+      - {id: FAN02, type: FAN,     area: UG,  name: Ventilation Fan 2}
+      - {id: CRU01, type: CRUSHER, area: CNC, name: Jaw Crusher}
+      - {id: CRU02, type: CRUSHER, area: CNC, name: Cone Crusher}
+
+  VBY:
+    name: Voisey's Bay Operations
+    source_system: SCADA_VBY
+    naming_style: slash          # 例: vby/pmp01/vib
+    unit_overrides: {PRESSURE: psi}       # SCADA 系统用 psi 上报压力
+    bad_value_sentinel: null
+    areas:
+      UG:  {name: Underground Mine}
+      CNC: {name: Concentrator}
+    equipment:
+      - {id: PMP01, type: PUMP,    area: UG,  name: Dewatering Pump 1}
+      - {id: PMP02, type: PUMP,    area: UG,  name: Dewatering Pump 2}
+      - {id: FAN01, type: FAN,     area: UG,  name: Ventilation Fan 1}
+      - {id: CRU01, type: CRUSHER, area: CNC, name: Primary Crusher}
+      - {id: CRU02, type: CRUSHER, area: CNC, name: Secondary Crusher}
