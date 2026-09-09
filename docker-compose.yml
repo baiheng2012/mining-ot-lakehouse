@@ -1,0 +1,25 @@
+# SQL Server 2022 开发版(Developer 版仅限开发测试使用,免费)
+# 第 4 步会把 Gold 层数据载入这里,Power BI 直接连它
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: ot-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: "Developer"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD}
+      MSSQL_MEMORY_LIMIT_MB: "4096"   # 限制内存,避免和 Spark 抢资源
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql  # 数据持久化,容器删除后数据仍在
+    healthcheck:
+      # $$ 是为了让 compose 不去解析 $,交给容器内的 shell 展开环境变量
+      test: /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -Q "SELECT 1"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+volumes:
+  sqlserver_data:
