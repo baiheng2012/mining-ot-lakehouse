@@ -59,3 +59,10 @@ def get_mssql_password() -> str:
             if line.startswith("MSSQL_SA_PASSWORD="):
                 return line.split("=", 1)[1].strip().strip('"').strip("'")
     raise RuntimeError("MSSQL_SA_PASSWORD not found in environment or .env")
+
+# ---- Step 5: digital twin ----
+TWIN_TABLES = [
+    "twin_model_params", "fact_equipment_health_hourly", "fact_twin_residual_hourly",
+    "fact_twin_alert", "twin_state_current",
+]
+

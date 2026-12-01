@@ -59,7 +59,7 @@ def main() -> None:
                       extra_packages=[JDBC_PACKAGE])
     try:
         opts = jdbc_options()
-        for table in settings.GOLD_TABLES:
+        for table in settings.GOLD_TABLES + settings.TWIN_TABLES:
             load_table(spark, table, opts)
         LOG.info("All Gold tables loaded into SQL Server database '%s'", settings.MSSQL_DB)
     finally:
