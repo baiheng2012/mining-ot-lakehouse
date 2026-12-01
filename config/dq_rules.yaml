@@ -1,0 +1,43 @@
+# =============================================================================
+# dq_rules.yaml
+# Silver 层数据质量规则的参数。规则参数和代码分离,是数据治理的基本做法:
+# 数据管理员改阈值不需要改代码,评审和审计时也有明确的文档依据。
+# =============================================================================
+
+global:
+  # 各站点用来表示"无效数据"的哨兵值(THO 历史库使用 -9999)
+  sentinel_values: [-9999.0]
+
+  # 迟到判定: 摄入时间比事件时间晚超过该秒数,标记为迟到数据
+  late_arrival_threshold_sec: 60
+
+  # 尖峰规则(R003): 某点与前后两点均值的偏离过大,且前后两点彼此接近
+  spike:
+    relative_deviation: 0.5        # 偏离超过邻居均值的 50% 视为尖峰
+    neighbor_agreement_ratio: 0.3  # 前后两点相差不超过 30%,才认为是"孤立点"而非阶跃
+    abs_floor_ratio: 0.02          # 邻居均值接近 0 时,用量程上限的 2% 作为参照,避免除零和误报
+
+  # 传感器卡死规则(R004): 数值连续不变并持续足够久
+  stuck:
+    min_duration_minutes: 30
+    ignore_zero: true              # 停机时读数为 0 属于正常,不判为卡死
+
+# 物理合理范围(R002),单位为标准单位,格式 [min, max]。
+# 范围故意放得比正常上限宽,只拦截"物理上不可能"的值。
+valid_ranges:
+  PUMP:
+    MOTOR_CURRENT: [0, 110]
+    DISCHARGE_PRESSURE: [0, 700]
+    FLOW: [0, 300]
+    VIBRATION: [0, 15]
+    BEARING_TEMP: [0, 120]
+  FAN:
+    MOTOR_CURRENT: [0, 170]
+    AIRFLOW: [0, 220]
+    VIBRATION: [0, 15]
+    BEARING_TEMP: [0, 120]
+  CRUSHER:
+    MOTOR_POWER: [0, 1100]
+    VIBRATION: [0, 20]
+    BEARING_TEMP: [0, 140]
+    OIL_PRESSURE: [0, 350]

@@ -19,3 +19,4 @@ derby.log
 
 # Secrets
 .env
+logs/
