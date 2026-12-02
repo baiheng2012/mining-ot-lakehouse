@@ -7,7 +7,7 @@ from __future__ import annotations
 import os
 import shutil
 
-from delta import configure_spark_with_delta_pip
+
 from pyspark.sql import SparkSession
 
 
@@ -24,6 +24,10 @@ def get_spark(app_name: str = "mining-ot-lakehouse", driver_memory: str = "8g",
     # 提前检查 Java,给出比 Spark 原生报错更友好的提示
     if shutil.which("java") is None and not os.environ.get("JAVA_HOME"):
         raise RuntimeError("Java not found. Install JDK 17 and make sure `java` is on PATH.")
+
+    # 延迟导入: Databricks 上不需要 delta 的 pip 辅助函数,放在函数里可以让其他模块在云端安全地 import 本文件
+    from delta import configure_spark_with_delta_pip
+
 
     builder = (
         SparkSession.builder.appName(app_name)
